@@ -2,11 +2,12 @@
 `include "fifo_params.vh"
 
 module sync_fifo #(
-    parameter integer DATA_W   = `FIFO_DATA_W,
-    parameter integer DEPTH    = `FIFO_DEPTH,
-    parameter integer ADDR_W   = `FIFO_ADDR_W,
-    parameter integer AF_LEVEL = `FIFO_AF_LEVEL,
-    parameter integer AE_LEVEL = `FIFO_AE_LEVEL
+    parameter integer DATA_W         = `FIFO_DATA_W,
+    parameter integer DEPTH          = `FIFO_DEPTH,
+    parameter integer ADDR_W         = `FIFO_ADDR_W,
+    parameter integer AF_LEVEL       = `FIFO_AF_LEVEL,
+    parameter integer AE_LEVEL       = `FIFO_AE_LEVEL,
+    parameter integer FULL_POP_ADMIT = `FIFO_FULL_POP_ADMIT
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -22,25 +23,25 @@ module sync_fifo #(
 );
     wire [ADDR_W-1:0] wptr;
     wire [ADDR_W-1:0] rptr;
-    wire              we;
+    wire              push_fire;
     wire              ptr_full;
     wire              ptr_empty;
 
-    assign we = wr_en & ~ptr_full;
-
     fifo_ptr #(
         .DEPTH(DEPTH),
-        .ADDR_W(ADDR_W)
+        .ADDR_W(ADDR_W),
+        .FULL_POP_ADMIT(FULL_POP_ADMIT)
     ) u_ptr (
-        .clk   (clk),
-        .rst_n (rst_n),
-        .push  (wr_en),
-        .pop   (rd_en),
-        .wptr  (wptr),
-        .rptr  (rptr),
-        .count (level),
-        .full  (ptr_full),
-        .empty (ptr_empty)
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .push      (wr_en),
+        .pop       (rd_en),
+        .wptr      (wptr),
+        .rptr      (rptr),
+        .count     (level),
+        .full      (ptr_full),
+        .empty     (ptr_empty),
+        .push_fire (push_fire)
     );
 
     fifo_mem #(
@@ -49,7 +50,7 @@ module sync_fifo #(
         .ADDR_W(ADDR_W)
     ) u_mem (
         .clk   (clk),
-        .we    (we),
+        .we    (push_fire),
         .waddr (wptr),
         .wdata (wr_data),
         .raddr (rptr),

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import level_table, synth_parse, wave_parse
+from harness import fullpop, level_table, synth_parse, wave_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -28,16 +28,18 @@ def _run(script: str) -> tuple[bool, str]:
 
 def run_simulation() -> dict:
     ok, log = _run("run_sim.sh")
+    fullpop_ok = fullpop.check()["ok"]
     lines = [ln for ln in log.splitlines() if ln.strip()][-14:]
     return {
         "title": "波形节选",
-        "summary": "六组激励与水位刻度激励均通过" if ok else "波形节选未通过",
+        "summary": "六组激励、水位刻度激励与顶满同拍夹具均通过" if ok else "波形节选未通过",
         "lines": lines or ["（无输出）"],
         "table": {
             "headers": ["项", "结果"],
             "rows": [
                 ["主激励", "通过" if ok else "失败"],
                 ["水位刻度激励", "通过" if ok else "失败"],
+                ["顶满同拍夹具", "通过" if fullpop_ok else "失败"],
                 ["标记", wave_parse.sim_banner()],
             ],
         },
@@ -126,6 +128,23 @@ def level_view() -> dict:
     }
 
 
+def fullpop_view() -> dict:
+    res = fullpop.check()
+    return {
+        "title": "顶满同拍",
+        "summary": "两档翻面：队尾有无与水位高低一起对调" if res["ok"] else "顶满同拍两档未对齐（请先跑波形节选）",
+        "lines": [
+            "顶满那一拍同拍叠弹+写：准入档拍后队尾核到新字节、水位守满；硬拒写档队尾无新字节、水位只随弹出降一。",
+            "非满同拍读写两档一致；顶满后连叠写不二次污染队形；乙队列队形不受甲影响。",
+        ],
+        "table": {
+            "headers": ["档位", "夹具", "队尾新字节", "拍后水位", "结论"],
+            "rows": res["rows"],
+        },
+        "ok": res["ok"],
+    }
+
+
 def catalog_view() -> dict:
     rtl = sorted((ROOT / "rtl").glob("*.v"))
     hdr = sorted((ROOT / "rtl").glob("*.vh"))
@@ -151,7 +170,7 @@ def contrast_view() -> dict:
         "lines": [
             "只跑波形、不跑综合：锁存器问题不会暴露。",
             "只跑综合、不跑波形：读写对拍与满空灯位无法核。",
-            "多项总评要求：波形节选、综合体检、读写对拍、满空灯位同时通过。",
+            "多项总评要求：波形节选、综合体检、读写对拍、满空灯位、水位刻度、顶满同拍同时通过。",
         ],
         "table": {
             "headers": ["只做一半", "后果"],
@@ -171,14 +190,23 @@ def run_suite() -> dict:
     board = scoreboard_view()
     flags = flags_view()
     levels = level_view()
+    fullpop_gate = fullpop_view()
     parts: List[str] = [
         f"波形节选：{'过' if sim['ok'] else '否'}",
         f"综合体检：{'过' if syn['ok'] else '否'}",
         f"读写对拍：{'过' if board['ok'] else '否'}",
         f"满空灯位：{'过' if flags['ok'] else '否'}",
         f"水位刻度：{'过' if levels['ok'] else '否'}",
+        f"顶满同拍：{'过' if fullpop_gate['ok'] else '否'}",
     ]
-    ok = bool(sim["ok"] and syn["ok"] and board["ok"] and flags["ok"] and levels["ok"])
+    ok = bool(
+        sim["ok"]
+        and syn["ok"]
+        and board["ok"]
+        and flags["ok"]
+        and levels["ok"]
+        and fullpop_gate["ok"]
+    )
     return {
         "title": "合取总评",
         "summary": "全部通过" if ok else "未全部通过",
